@@ -1,0 +1,80 @@
+# Semantic metrics layer — the single, governed source of truth for KPI
+# definitions. Every dashboard, report, and ad-hoc query resolves a metric
+# through this file, so "active users" or "adoption rate" means exactly one
+# thing across IBM Quantum. Each entry is a lightweight data contract:
+# owner, grain, unit, and the exact SQL that computes it.
+
+metrics:
+  - name: monthly_active_users
+    label: Monthly Active Users (MAU)
+    description: Distinct users who submitted at least one job in a calendar month.
+    owner: quantum-data-analytics
+    grain: month
+    unit: users
+    sql: >
+      SELECT month_start AS period,
+             COUNT(DISTINCT user_id) AS value
+      FROM fct_jobs f
+      JOIN dim_date d ON d.date_day = f.date_day
+      GROUP BY 1 ORDER BY 1
+
+  - name: jobs_run
+    label: Jobs Run
+    description: Total quantum jobs submitted in a calendar month.
+    owner: quantum-data-analytics
+    grain: month
+    unit: jobs
+    sql: >
+      SELECT d.month_start AS period, COUNT(*) AS value
+      FROM fct_jobs f JOIN dim_date d ON d.date_day = f.date_day
+      GROUP BY 1 ORDER BY 1
+
+  - name: activation_rate
+    label: Activation Rate
+    description: >
+      Share of signups that ever submitted a job. The top-of-funnel
+      onboarding health metric.
+    owner: quantum-growth
+    grain: overall
+    unit: ratio
+    sql: >
+      SELECT AVG(CASE WHEN is_activated THEN 1.0 ELSE 0.0 END) AS value
+      FROM dim_user
+
+  - name: jobs_per_active_user
+    label: Jobs per Active User
+    description: Mean jobs per user among users active in the period (engagement depth).
+    owner: quantum-data-analytics
+    grain: month
+    unit: jobs_per_user
+    sql: >
+      SELECT d.month_start AS period,
+             COUNT(*) * 1.0 / COUNT(DISTINCT f.user_id) AS value
+      FROM fct_jobs f JOIN dim_date d ON d.date_day = f.date_day
+      GROUP BY 1 ORDER BY 1
+
+  - name: hardware_job_share
+    label: Hardware Job Share
+    description: >
+      Share of jobs run on real quantum hardware (vs simulators) — a proxy
+      for depth of platform adoption.
+    owner: quantum-product
+    grain: month
+    unit: ratio
+    sql: >
+      SELECT d.month_start AS period,
+             AVG(CASE WHEN b.kind = 'hardware' THEN 1.0 ELSE 0.0 END) AS value
+      FROM fct_jobs f
+      JOIN dim_date d ON d.date_day = f.date_day
+      JOIN dim_backend b ON b.backend = f.backend
+      GROUP BY 1 ORDER BY 1
+
+  - name: job_completion_rate
+    label: Job Completion Rate
+    description: Share of submitted jobs that completed successfully (reliability).
+    owner: quantum-platform
+    grain: overall
+    unit: ratio
+    sql: >
+      SELECT AVG(CASE WHEN is_completed THEN 1.0 ELSE 0.0 END) AS value
+      FROM fct_jobs
